@@ -1,0 +1,46 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test</title>
+<style>body{margin:0;background:#222;color:#fff;font:16px sans-serif}iframe{width:360px;height:740px;border:0}.dicht iframe{opacity:0}</style>
+<p id="s">klaar om te testen</p><iframe id="f"></iframe>
+<script>
+/* Doorloopt de echte site. Meldt alleen staplabels en spelernummers, nooit inhoud. */
+const F=document.getElementById('f'),P=ms=>new Promise(r=>setTimeout(r,ms));
+let stap='';const D=()=>F.contentDocument,q=s=>D()&&D().querySelector(s);
+const eis=(ok,t)=>{if(!ok)throw new Error(stap+': '+t)};
+async function tot(f,t){for(let i=0;i<400;i++){try{if(f())return}catch(e){}await P(20)}throw new Error(stap+': wacht op '+t)}
+const klik=async s=>{await tot(()=>q(s)&&!q(s).disabled,s);q(s).click()};
+const scherm=s=>tot(()=>D().body.dataset.scherm===s,'scherm '+s);
+const plat=()=>D().body.innerText;
+async function laad(u){F.src='about:blank';await tot(()=>F.contentWindow.location.href==='about:blank','leeg');F.src=u;await tot(()=>F.contentWindow.location.href!=='about:blank'&&D().readyState==='complete','laden')}
+function maat(){const W=F.contentWindow;eis(D().documentElement.scrollWidth<=360,'breder dan 360 px');
+ for(const e of D().querySelectorAll('p,li,dd,dt,button,select,label,summary')){if(!e.offsetParent)continue;eis(parseFloat(W.getComputedStyle(e).fontSize)>=17,'letter te klein');eis(e.scrollWidth<=e.clientWidth+2||e.tagName==='SELECT','tekst loopt uit element');if(/BUTTON|SELECT/.test(e.tagName))eis(e.offsetHeight>=44,'knop te laag')}}
+async function test(url,z,ops,van=0,totN=20){const LS=F.contentWindow.localStorage||localStorage;const U={klaar:false,ok:0,fouten:[]};window.uitslag=U;
+ const zet=f=>{const o=JSON.parse(localStorage.getItem(ops));f(o);localStorage.setItem(ops,JSON.stringify(o))};
+ const kies=async(n,goed)=>{const r=z.rondes[n-1];await klik('#tab-antwoord');for(const o of r.onderdelen){const e=q('#k-'+o.id);eis(e.options.length===o.opties.length+1,'aantal opties');
+   e.value=goed?r.antwoord[o.id]:o.opties.find(p=>p.id!==r.antwoord[o.id]).id;e.dispatchEvent(new F.contentWindow.Event('change'))}};
+ const tijd=async(n,m)=>{zet(o=>o.start[n]=Date.now()-m*60000-2000);await laad(url);await scherm('ronde')};
+ for(let i=van;i<totN;i++){const s=z.spelers[i];try{
+  stap='start';localStorage.removeItem(ops);await laad(url);await scherm('start');maat();eis(D().querySelectorAll('.namen button').length===20,'20 namen');eis(plat().includes(z.titel),'titel');
+  await klik(`[data-id="${s.id}"]`);await klik('#ja');stap='persoon';await scherm('persoon');maat();eis(q('#intro').textContent===s.intro&&q('#rol').textContent===s.rol,'eigen tekst');eis(plat().includes('Lees dit straks hardop voor.'),'voorleesregel');eis(D().querySelectorAll('#uitlegkaart li').length===6,'uitleg');
+  await klik('#verder');
+  for(let n=1;n<=3;n++){const r=z.rondes[n-1];stap='ronde '+n+' wachten';await scherm('wacht');maat();eis(plat().includes('Wacht op het aftellen'),'afteltekst');if(n===2)eis(!!q('#opgelost'),'vorige conclusie');
+   await klik('#start');stap='ronde '+n+' dossier';await scherm('ronde');maat();
+   const eigen=()=>[...q('.papier .clues').querySelectorAll('.aanw')].map(e=>e.textContent);
+   eis(JSON.stringify(eigen())===JSON.stringify(r.aanwijzingen[s.id]),'eigen aanwijzingen');
+   for(const x of z.spelers)if(x.id!==s.id)for(const a of r.aanwijzingen[x.id])eis(!D().body.textContent.includes(a),'aanwijzing van een ander zichtbaar');
+   eis(!!q('#kenmerken')===(n===3),'kenmerken alleen in ronde 3');if(n===3){eis(q('#kenmerken').querySelectorAll('dd').length===r.kenmerken[s.id].length,'kenmerken');eis([...q('#kenmerken').querySelectorAll('dd')].every((e,j)=>e.textContent===r.kenmerken[s.id][j].waarde),'eigen kenmerken')}
+   stap='ronde '+n+' verversen';const t0=JSON.parse(localStorage.getItem(ops)).start[n];await laad(url);await scherm('ronde');eis(JSON.parse(localStorage.getItem(ops)).start[n]===t0,'starttijd bewaard');
+   stap='ronde '+n+' fout antwoord';await kies(n,false);maat();await klik('#stuur');await tot(()=>/klopt niet/.test(q('#fout').textContent),'foutmelding');eis(q('#stuur').disabled,'geblokkeerd');const w=JSON.parse(localStorage.getItem(ops)).wacht-Date.now();eis(w>50000&&w<=60000,'60 seconden');
+   await laad(url);await scherm('ronde');await klik('#tab-antwoord');await P(60);eis(q('#stuur').disabled,'blokkade na verversen');
+   stap='ronde '+n+' hints';for(const[m,h]of[[4,0],[5,1],[8,2],[11,3]]){await tijd(n,m);await klik('#tab-hints');await P(30);const nu=D().querySelectorAll('[id^=hint]').length+D().querySelectorAll('.hint').length;eis(nu===h,'aantal vrij na '+m);eis(!q('#toon'),'antwoord te vroeg');if(h){await klik('#hint'+(h-1));await tot(()=>D().querySelectorAll('.hint').length===h,'hint open');eis([...D().querySelectorAll('.hint')].pop().textContent===r.hints[h-1],'hinttekst');maat()}}
+   if((i+n)%2){stap='ronde '+n+' toon antwoord';await tijd(n,15);await klik('#tab-antwoord');await klik('#toon');await klik('#nee');eis(D().body.dataset.scherm==='ronde','terug');await klik('#toon');await klik('#ja')}
+   else{stap='ronde '+n+' goed antwoord';zet(o=>o.wacht=0);await laad(url);await scherm('ronde');await kies(n,true);await klik('#stuur')}
+   if(n<3){await scherm('wacht');eis(r.onderdelen.every(o=>plat().includes(o.opties.find(p=>p.id===r.antwoord[o.id]).tekst)),'antwoord getoond');eis(r.conclusie.every(c=>q('#opgelost').textContent.includes(c)),'conclusie')}}
+  stap='einde';await scherm('einde');maat();eis(z.ontknoping.tekst.every(t=>q('#slot').textContent.includes(t)),'slotverhaal');eis(!!q('#jij')===(z.rondes[2].antwoord.dader===s.id),'daderversie');
+  await laad(url);await scherm('einde');stap='wisselen';await klik('#wie');await klik('#wissel');await scherm('start');await klik(`[data-id="${z.spelers[(i+1)%20].id}"]`);await klik('#ja');await scherm('persoon');eis(q('#intro').textContent===z.spelers[(i+1)%20].intro,'nieuwe naam');await klik('#verder');await scherm('einde');U.ok++;
+ }catch(e){U.fouten.push('speler '+(i+1)+' '+(e.message.startsWith(stap)?e.message:stap+': '+e.name))}document.getElementById('s').textContent=(i+1)+' van 20 getest, '+U.fouten.length+' fouten'}
+ localStorage.removeItem(ops);U.klaar=true;return U}
+async function start(echt,van=0,tot=20){document.body.className=echt?'dicht':'';if(echt){const k=(await(await fetch('/.geheim/sleutel.txt')).text()).trim(),z=await(await fetch('/.geheim/zaak.json')).json();return test('/docs/index.html#'+k,z,'winterhut1965',van,tot)}
+ return test('/docs/index.html?oefen',await(await fetch('/.geheim/oefen.json')).json(),'winterhut1965-oefen',van,tot)}
+const Q=new URLSearchParams(location.search);if(Q.has('deel')){const d=+Q.get('deel'),meld=()=>window.uitslag&&parent.postMessage({deel:d,...uitslag},'*');
+ start(Q.get('echt')==='1',d*5,d*5+5).catch(e=>{window.uitslag={klaar:true,ok:0,fouten:['deel '+d+' startte niet: '+e.name]}}).finally(meld);setInterval(meld,1000)}
+</script>

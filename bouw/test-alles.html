@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test parallel</title>
+<style>body{margin:0;background:#222;color:#fff;font:16px sans-serif}div{display:flex;zoom:.4}iframe{width:380px;height:830px;border:0}</style>
+<p id="s">klaar om te testen</p><div id="d"></div>
+<script>
+/* Vier delen van vijf spelers tegelijk, elk op een eigen localhost-adres en dus met eigen localStorage. */
+const delen={};let begonnen=0,duur=0;
+addEventListener('message',e=>{if(e.data&&e.data.deel!=null){delen[e.data.deel]=e.data;duur=Math.round((Date.now()-begonnen)/1000);document.getElementById('s').textContent=JSON.stringify(stand())}});
+const stand=()=>{const v=Object.values(delen);return{klaar:v.length===4&&v.every(x=>x.klaar),ok:v.reduce((a,x)=>a+x.ok,0),fouten:v.flatMap(x=>x.fouten),seconden:duur}};
+function allemaal(echt){begonnen=Date.now();for(const k in delen)delete delen[k];document.getElementById('d').innerHTML=[0,1,2,3].map(i=>`<iframe src="http://deel${i}.localhost:${location.port}/bouw/test.html?deel=${i}&echt=${echt?1:0}"></iframe>`).join('')}
+async function wacht(s){for(let i=0;i<s*4&&!stand().klaar;i++)await new Promise(r=>setTimeout(r,250));return JSON.stringify(stand())}
+</script>
